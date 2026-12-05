@@ -79,7 +79,7 @@ func writeSummarySheet(f *excelize.File, sheet string, rep Report) (int, *sheetR
 		}
 	}
 	blocks[len(blocks)-1].h += hSumGap + hSumGrand // the grand total rides with the last block
-	body := w.bodyHeight(scale)
+	body := w.bodyHeight(scale, watanyaSafety)
 	starts, err := planPages(blocks, body-w.frontHeight(hdrRow), body-hSumHeader)
 	if err != nil {
 		return 0, nil, err

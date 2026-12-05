@@ -71,7 +71,7 @@ func writeDetailsSheet(f *excelize.File, sheet string, rep Report) (int, *sheetR
 	// A route that fits on a page is one block. A longer route becomes its
 	// opening block plus one block per further trip, so the planner can pick
 	// the split; a page that starts mid-route repeats the route band.
-	body := w.bodyHeight(scale)
+	body := w.bodyHeight(scale, watanyaSafety)
 	capFirst, capRest := body-w.frontHeight(hdrRow), body-hDetHeader
 	tail := hRouteTotal + hRouteGap
 	type span struct {

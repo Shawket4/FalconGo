@@ -149,6 +149,12 @@ const (
 	marginHeaderFooter = 0.3            // inches
 	widthSlack         = 0.93           // spare width: LibreOffice measures columns ~6% wider than Excel
 	heightSafety       = 0.95           // spare height so Excel never inserts an automatic break
+
+	// The Watanya sheets keep 15% spare, the owner's print rule
+	// (format-trips-report): at 95% a full page overflows in a renderer
+	// that fits less than A4's exact body (a printer set to Letter is 7%
+	// shorter), which then breaks the page itself, mid-route.
+	watanyaSafety = 0.85
 )
 
 // Built-in Excel number formats (left-aligned or centred cells).
@@ -457,10 +463,11 @@ func (w *sheetWriter) pageSize() (float64, float64) {
 	return pageW, pageH
 }
 
-// bodyHeight is the printable height of a page in sheet points at scale.
-func (w *sheetWriter) bodyHeight(scale int) float64 {
+// bodyHeight is the plannable height of a page in sheet points at scale:
+// the printable height times safety.
+func (w *sheetWriter) bodyHeight(scale int, safety float64) float64 {
 	_, ph := w.pageSize()
-	return (ph - 2*marginTopBottom*72) / (float64(scale) / 100) * heightSafety
+	return (ph - 2*marginTopBottom*72) / (float64(scale) / 100) * safety
 }
 
 // colAt returns the column n places before the last one ("I", 3 → "F").
