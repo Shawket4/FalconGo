@@ -162,7 +162,7 @@ func writeTable(f *excelize.File, sheet string, t Table) (TableLayout, *sheetRec
 	lay.FirstRow = r
 
 	// --- plan the pages ----------------------------------------------------
-	body := w.bodyHeight(scale)
+	body := w.bodyHeight(scale, heightSafety)
 	capFirst, capRest := body-w.frontHeight(hdr), body-hTblHeader
 	type span struct{ band, from, to int }
 	var spans []span
