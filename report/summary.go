@@ -71,28 +71,54 @@ func writeSummarySheet(f *excelize.File, sheet string, rep Report) (int, *sheetR
 	r = hdrRow + 1
 
 	// --- plan the pages --------------------------------------------------------
-	blocks := make([]planBlock, len(groups))
-	for i, g := range groups {
-		blocks[i] = planBlock{h: float64(len(g.Lines)) * hSumLine, breakable: true}
-		if len(g.Lines) > 1 || rep.SubtotalSingleLines {
-			blocks[i].h += hSumSub
+	// A drop-off point is one block. One taller than a page (or a first one
+	// taller than the room under the front matter) becomes a block per line,
+	// so it breaks between lines under the repeated header; its subtotal
+	// rides with its last line, never alone at the top of a page.
+	body := w.bodyHeight(scale, watanyaSafety)
+	capFirst, capRest := body-w.frontHeight(hdrRow), body-hSumHeader
+	type span struct{ group, line int }
+	var spans []span
+	var blocks []planBlock
+	for gi, g := range groups {
+		n := len(g.Lines)
+		tail := 0.0
+		if n > 1 || rep.SubtotalSingleLines {
+			tail = hSumSub
+		}
+		if gi == len(groups)-1 {
+			tail += hSumGap + hSumGrand // the grand total rides with the last block
+		}
+		whole := float64(n)*hSumLine + tail
+		if n == 1 || whole <= capRest && (gi > 0 || whole <= capFirst) {
+			spans = append(spans, span{gi, 0})
+			blocks = append(blocks, planBlock{h: whole, breakable: true})
+			continue
+		}
+		for k := 0; k < n; k++ {
+			b := planBlock{h: hSumLine, breakable: true}
+			if k == n-1 {
+				b.h += tail
+			}
+			spans = append(spans, span{gi, k})
+			blocks = append(blocks, b)
 		}
 	}
-	blocks[len(blocks)-1].h += hSumGap + hSumGrand // the grand total rides with the last block
-	body := w.bodyHeight(scale, watanyaSafety)
-	starts, err := planPages(blocks, body-w.frontHeight(hdrRow), body-hSumHeader)
+	starts, err := planPages(blocks, capFirst, capRest)
 	if err != nil {
 		return 0, nil, err
 	}
-	newPage := map[int]bool{}
+	newPage := map[span]bool{}
 	for _, s := range starts[1:] {
-		newPage[s] = true
+		newPage[spans[s]] = true
 	}
 
 	// --- rows ------------------------------------------------------------------
 	for gi, g := range groups {
-		if newPage[gi] {
-			w.pageBreak(r)
+		for k := range g.Lines {
+			if newPage[span{gi, k}] {
+				w.pageBreak(r + k) // dropOffBlock writes line k at r+k
+			}
 		}
 		r = w.dropOffBlock(r, t, g, len(g.Lines) > 1 || rep.SubtotalSingleLines)
 	}

@@ -8,8 +8,8 @@
 //
 // Both sheets print on A4 portrait. The code places the page breaks itself:
 // a drop-off point (Summary) or a route (Trip Details) is never split across
-// pages, except a route longer than a whole page, which continues on the next
-// page under a repeated header. Pages are balanced so they end at about the
+// pages, except one longer than a whole page, which continues on the next
+// page under the repeated column header. Pages are balanced so they end at about the
 // same height.
 //
 // Set Report.Lang to Arabic for Arabic headers and labels and a right-to-left
