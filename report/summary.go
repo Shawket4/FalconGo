@@ -115,12 +115,14 @@ func writeSummarySheet(f *excelize.File, sheet string, rep Report) (int, *sheetR
 
 	// --- rows ------------------------------------------------------------------
 	for gi, g := range groups {
+		cont := map[int]bool{} // lines that open a page, which name the drop-off point again
 		for k := range g.Lines {
 			if newPage[span{gi, k}] {
 				w.pageBreak(r + k) // dropOffBlock writes line k at r+k
+				cont[k] = true
 			}
 		}
-		r = w.dropOffBlock(r, t, g, len(g.Lines) > 1 || rep.SubtotalSingleLines)
+		r = w.dropOffBlock(r, t, g, len(g.Lines) > 1 || rep.SubtotalSingleLines, cont)
 	}
 	r = w.grandTotal(r, t, tot)
 
@@ -240,7 +242,7 @@ func (w *sheetWriter) summaryHeader(r int, t *texts) int {
 	return r
 }
 
-func (w *sheetWriter) dropOffBlock(r int, t *texts, g SummaryGroup, subtotal bool) int {
+func (w *sheetWriter) dropOffBlock(r int, t *texts, g SummaryGroup, subtotal bool, cont map[int]bool) int {
 	for i, l := range g.Lines {
 		base := txt(10.5)
 		if i == 0 {
@@ -249,7 +251,7 @@ func (w *sheetWriter) dropOffBlock(r int, t *texts, g SummaryGroup, subtotal boo
 		w.height(r, hSumLine)
 		w.cell(ref("A", r), "", l.No, base.sz(9).color(clrMuted).center().format(fmtInt))
 		var name any
-		if i == 0 {
+		if i == 0 || cont[i] {
 			name = g.DropOff
 		}
 		w.cell(ref("B", r), "", name, base.bold().right(1).shrink())

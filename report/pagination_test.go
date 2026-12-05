@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,8 +51,9 @@ func variedReport(lang Lang, rnd *rand.Rand, dropOffs, maxLines, terminals, tall
 			lines = tallLines
 		}
 		grp := SummaryGroup{DropOff: name}
+		first := rnd.Intn(terminals)
 		for k := 0; k < lines; k++ {
-			term := someTerminals[rnd.Intn(terminals)]
+			term := someTerminals[(first+k)%terminals] // one route per terminal, as in real data
 			sec := TripSection{No: no, Terminal: term, DropOff: name}
 			var capSum, amount float64
 			for i, n := 0, 1+rnd.Intn(1+rnd.Intn(70)); i < n; i++ { // mostly short, now and then a page or more
@@ -236,14 +238,21 @@ func checkSummaryGroups(t *testing.T, p sheetPages, rep Report) (split int) {
 		if p.page(end-1) != p.page(end) || end-1 < first {
 			t.Errorf("%q: its subtotal (row %d) sits alone at the top of page %d", g.DropOff, end, p.page(end)+1)
 		}
+		for _, s := range p.start[p.page(first)+1 : p.page(end)+1] {
+			if c := p.rec.cells[cellKey{2, s}]; c == nil || c.value != g.DropOff {
+				t.Errorf("%q: the page it continues on (row %d) does not name it", g.DropOff, s)
+			}
+		}
 		split++
 	}
 	return split
 }
 
-// checkDetailRoutes: a route (its band, trips and total) never spans a page
-// break unless it is taller than a page; its total keeps trips with it.
-func checkDetailRoutes(t *testing.T, p sheetPages, rep Report) {
+// checkDetailRoutes: on Trip Details a drop-off point's routes (their bands,
+// trips and Totals) share a page unless together they are taller than one;
+// a route never spans a break unless it is taller than a page, and its Total
+// keeps trips with it. It returns the drop-off points split that fit on a page.
+func checkDetailRoutes(t *testing.T, p sheetPages, rep Report) (split int) {
 	t.Helper()
 	tx := rep.Lang.texts()
 	var bands, totals []int
@@ -260,6 +269,15 @@ func checkDetailRoutes(t *testing.T, p sheetPages, rep Report) {
 	if len(bands) != len(totals) || len(bands) != len(rep.Sections) {
 		t.Fatalf("found %d route bands and %d totals for %d routes", len(bands), len(totals), len(rep.Sections))
 	}
+	names := map[any]bool{}
+	for _, sec := range rep.Sections {
+		names[sec.DropOff] = true
+	}
+	for _, s := range p.start[1:] {
+		if c := p.rec.cells[cellKey{2, s}]; c == nil || !names[c.value] {
+			t.Errorf("page starting at row %d does not open with a route band naming its drop-off point", s)
+		}
+	}
 	for i := range bands {
 		first, end := bands[i], totals[i]
 		if p.page(first) == p.page(end) {
@@ -272,6 +290,21 @@ func checkDetailRoutes(t *testing.T, p sheetPages, rep Report) {
 			t.Errorf("route %d: its total (row %d) has no trip with it on page %d", i+1, end, p.page(end)+1)
 		}
 	}
+	for i := 0; i < len(bands); {
+		j, name := i, strings.TrimSpace(rep.Sections[i].DropOff)
+		for j+1 < len(bands) && strings.TrimSpace(rep.Sections[j+1].DropOff) == name {
+			j++
+		}
+		first, last := bands[i], totals[j]
+		// The gap row after the last Total counts: the planner reserves it.
+		if h := p.height(first, last+1); p.page(first) != p.page(last) && h <= p.room(p.page(first)) {
+			t.Errorf("drop-off %q (routes %d-%d, %.0fpt) fits on a page but is split across pages %d-%d",
+				name, i+1, j+1, h, p.page(first)+1, p.page(last)+1)
+			split++
+		}
+		i = j + 1
+	}
+	return split
 }
 
 func zipEntry(t *testing.T, data []byte, name string) []byte {
@@ -382,7 +415,9 @@ func TestNovemberShapePrintsWhole(t *testing.T) {
 		if n := checkSummaryGroups(t, sp, rep); n > 0 {
 			t.Errorf("%d drop-off points split", n)
 		}
-		checkDetailRoutes(t, dp, rep)
+		if n := checkDetailRoutes(t, dp, rep); n > 0 {
+			t.Errorf("%d drop-off points split on Trip Details", n)
+		}
 		if len(dp.start) < 20 {
 			t.Errorf("Trip Details has %d pages; the shape should run past 20", len(dp.start))
 		}

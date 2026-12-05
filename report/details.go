@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/xuri/excelize/v2"
 )
@@ -71,9 +72,23 @@ func writeDetailsSheet(f *excelize.File, sheet string, rep Report) (int, *sheetR
 	// A route that fits on a page is one block. A longer route becomes its
 	// opening block plus one block per further trip, so the planner can pick
 	// the split; a page that starts mid-route repeats the route band.
+	//
+	// The routes of one drop-off point (consecutive, the sections come sorted
+	// by drop-off point) share a page when they fit on one: a page may then
+	// start only at the first of them. A taller drop-off point breaks between
+	// its routes, each continuation opening with a route band that names it.
 	body := w.bodyHeight(scale, watanyaSafety)
 	capFirst, capRest := body-w.frontHeight(hdrRow), body-hDetHeader
 	tail := hRouteTotal + hRouteGap
+	run := make([]int, len(secs))      // first route of each route's drop-off point
+	runH := make([]float64, len(secs)) // that drop-off point's height, kept on its first route
+	for i, s := range secs {
+		run[i] = i
+		if i > 0 && strings.TrimSpace(s.DropOff) == strings.TrimSpace(secs[i-1].DropOff) {
+			run[i] = run[i-1]
+		}
+		runH[run[i]] += hRouteBand + float64(len(s.Trips))*hTrip + tail
+	}
 	type span struct {
 		sec, from, to int
 	}
@@ -85,8 +100,12 @@ func writeDetailsSheet(f *excelize.File, sheet string, rep Report) (int, *sheetR
 		// The first route also splits when it cannot fit under the title block.
 		fits := whole <= capRest && (len(blocks) > 0 || whole <= capFirst)
 		if fits || n < 2*minSplitTrips {
+			// The first drop-off point, like the first route, may break when
+			// it cannot fit under the title block: page 1 is never left empty.
+			h := runH[run[i]]
+			together := h <= capRest && (run[i] > 0 || h <= capFirst)
 			spans = append(spans, span{i, 0, n})
-			blocks = append(blocks, planBlock{h: whole, breakable: true})
+			blocks = append(blocks, planBlock{h: whole, breakable: run[i] == i || !together})
 			continue
 		}
 		spans = append(spans, span{i, 0, minSplitTrips})
